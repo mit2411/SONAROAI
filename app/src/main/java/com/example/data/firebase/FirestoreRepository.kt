@@ -11,6 +11,8 @@ import com.example.data.model.Playlist
 import com.example.data.model.SavedSong
 import com.example.data.model.Song
 import com.example.data.model.SubscriptionRequest
+import com.example.data.model.TaskItem
+import com.example.data.model.TaskPriority
 import com.example.data.model.UserProfile
 import com.example.util.SONARO_ADMIN_EMAIL
 import com.example.util.SONARO_UPI_ID
@@ -514,6 +516,125 @@ class FirestoreRepository(private val db: FirebaseFirestore) {
             throw e
         } catch (e: Exception) {
             handleFirestoreError(e, OperationType.UPDATE, "subscriptions/${request.id}")
+            Result.failure(e)
+        }
+    }
+
+    fun observeTasks(): Flow<List<TaskItem>> = flow {
+        val uid = requireUserId()
+        val path = "users/$uid/tasks"
+        emitAll(
+            db.collection("users").document(uid).collection("tasks")
+                .orderBy("createdAt", Query.Direction.DESCENDING)
+                .snapshots()
+                .map { it.toObjects(TaskItem::class.java, DocumentSnapshot.ServerTimestampBehavior.ESTIMATE) }
+                .catch { error ->
+                    rethrowOrLog(error, uid, OperationType.LIST, path)
+                }
+        )
+    }
+
+    suspend fun addTask(
+        title: String,
+        description: String,
+        priority: TaskPriority
+    ): Result<Unit> {
+        var docPath = "users/unknown/tasks"
+        return try {
+            val uid = requireUserId()
+            val cleanTitle = title.trim().take(140)
+            require(cleanTitle.isNotEmpty()) { "Task title cannot be empty" }
+            val cleanDescription = description.trim().take(500)
+            val ref = db.collection("users").document(uid).collection("tasks").document()
+            docPath = ref.path
+            val payload = mutableMapOf<String, Any?>(
+                "userId" to uid,
+                "title" to cleanTitle,
+                "priority" to priority.key,
+                "completed" to false,
+                "createdAt" to FieldValue.serverTimestamp(),
+                "updatedAt" to FieldValue.serverTimestamp()
+            )
+            if (cleanDescription.isNotEmpty()) {
+                payload["description"] = cleanDescription
+            }
+            ref.set(payload.filterValues { it != null }).await()
+            Result.success(Unit)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            handleFirestoreError(e, OperationType.CREATE, docPath)
+            Result.failure(e)
+        }
+    }
+
+    suspend fun toggleTaskCompleted(taskId: String, completed: Boolean): Result<Unit> {
+        var docPath = "users/unknown/tasks/$taskId"
+        return try {
+            val uid = requireUserId()
+            require(taskId.isNotBlank()) { "Task ID is required" }
+            val ref = db.collection("users").document(uid).collection("tasks").document(taskId)
+            docPath = ref.path
+            ref.update(
+                mapOf(
+                    "completed" to completed,
+                    "updatedAt" to FieldValue.serverTimestamp()
+                )
+            ).await()
+            Result.success(Unit)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            handleFirestoreError(e, OperationType.UPDATE, docPath)
+            Result.failure(e)
+        }
+    }
+
+    suspend fun updateTask(
+        taskId: String,
+        title: String,
+        description: String,
+        priority: TaskPriority
+    ): Result<Unit> {
+        var docPath = "users/unknown/tasks/$taskId"
+        return try {
+            val uid = requireUserId()
+            require(taskId.isNotBlank()) { "Task ID is required" }
+            val cleanTitle = title.trim().take(140)
+            require(cleanTitle.isNotEmpty()) { "Task title cannot be empty" }
+            val cleanDescription = description.trim().take(500)
+            val ref = db.collection("users").document(uid).collection("tasks").document(taskId)
+            docPath = ref.path
+            ref.update(
+                mapOf(
+                    "title" to cleanTitle,
+                    "description" to cleanDescription,
+                    "priority" to priority.key,
+                    "updatedAt" to FieldValue.serverTimestamp()
+                )
+            ).await()
+            Result.success(Unit)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            handleFirestoreError(e, OperationType.UPDATE, docPath)
+            Result.failure(e)
+        }
+    }
+
+    suspend fun deleteTask(taskId: String): Result<Unit> {
+        var docPath = "users/unknown/tasks/$taskId"
+        return try {
+            val uid = requireUserId()
+            require(taskId.isNotBlank()) { "Task ID is required" }
+            val ref = db.collection("users").document(uid).collection("tasks").document(taskId)
+            docPath = ref.path
+            ref.delete().await()
+            Result.success(Unit)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            handleFirestoreError(e, OperationType.DELETE, docPath)
             Result.failure(e)
         }
     }

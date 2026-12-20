@@ -200,10 +200,37 @@ data class SubscriptionRequest(
     @ServerTimestamp val updatedAt: Timestamp? = null
 )
 
+enum class TaskPriority(val key: String, val label: String) {
+    LOW("low", "Low"),
+    MEDIUM("medium", "Medium"),
+    HIGH("high", "High");
+
+    companion object {
+        fun fromKey(raw: String?): TaskPriority =
+            entries.firstOrNull { it.key.equals(raw, ignoreCase = true) } ?: MEDIUM
+    }
+}
+
+@Keep
+@IgnoreExtraProperties
+data class TaskItem(
+    @DocumentId val id: String = "",
+    val userId: String = "",
+    val title: String = "",
+    val description: String = "",
+    val priority: String = TaskPriority.MEDIUM.key,
+    val completed: Boolean = false,
+    @ServerTimestamp val createdAt: Timestamp? = null,
+    @ServerTimestamp val updatedAt: Timestamp? = null
+) {
+    val taskPriority: TaskPriority get() = TaskPriority.fromKey(priority)
+}
+
 enum class AppRoute(val route: String) {
     HOME("home"),
     SEARCH("search"),
     LIBRARY("library"),
+    TASKS("tasks"),
     MUSIC_DNA("music_dna"),
     PREMIUM("premium"),
     ANALYTICS("analytics"),

@@ -118,6 +118,21 @@
         "updatedAt": { "type": "string", "format": "date-time" }
       },
       "required": ["userId", "planName", "amountInr", "upiId", "status", "createdAt", "updatedAt"]
+    },
+    "TaskItem": {
+      "title": "TaskItem",
+      "description": "Personal to-do task isolated to the authenticated owner.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "description": "Firebase Auth UID matching owner path." },
+        "title": { "type": "string", "description": "Task title (1 to 140 chars)." },
+        "description": { "type": "string", "description": "Optional notes (up to 500 chars)." },
+        "priority": { "type": "string", "enum": ["low", "medium", "high"], "description": "Task priority level." },
+        "completed": { "type": "boolean", "description": "True when task is completed." },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Creation server timestamp." },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Last update server timestamp." }
+      },
+      "required": ["userId", "title", "priority", "completed", "createdAt", "updatedAt"]
     }
   },
   "firestore": {
@@ -126,6 +141,7 @@
     "/users/{userId}/playlists/{playlistId}": { "schema": { "$ref": "Playlist" }, "description": "User playlists." },
     "/users/{userId}/history/{historyId}": { "schema": { "$ref": "HistoryEntry" }, "description": "User playback history." },
     "/users/{userId}/downloads/{songId}": { "schema": { "$ref": "DownloadEntry" }, "description": "User offline downloads." },
+    "/users/{userId}/tasks/{taskId}": { "schema": { "$ref": "TaskItem" }, "description": "User personal to-do tasks." },
     "/adEvents/{eventId}": { "schema": { "$ref": "AdEvent" }, "description": "Ad impression events for analytics." },
     "/subscriptions/{subId}": { "schema": { "$ref": "SubscriptionRequest" }, "description": "UPI payment confirmations for premium plans." }
   }

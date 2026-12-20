@@ -110,8 +110,12 @@ jobs:
           echo "Installed SDK build-tools:"
           ls -1 "${SDK_ROOT}/build-tools" 2>/dev/null || echo "<none>"
 
-          if [ ! -s "app/google-services.json" ]; then
+          if [ -s "app/google-services.json" ]; then
+            echo "FOUND app/google-services.json ($(wc -c < app/google-services.json) bytes)"
+          else
             echo "::warning::app/google-services.json is missing from the repository. Upload it to app/google-services.json so Firebase Auth and Firestore work in the installed APK."
+            echo "Searching repository for misplaced google-services files:"
+            find . -maxdepth 3 -iname "*google*service*" -not -path "./.git/*" || true
           fi
 
       - name: Create temporary debug keystore
@@ -194,6 +198,18 @@ jobs:
           esac
 
           echo "Verified debug APK: $APK_PATH"
+
+          GS_VALUES="app/build/generated/res/processDebugGoogleServices/values/values.xml"
+          if [ -f "$GS_VALUES" ] && grep -q "google_app_id" "$GS_VALUES"; then
+            echo "Firebase config verified in build output (google_app_id found)."
+            if grep -q "default_web_client_id" "$GS_VALUES"; then
+              echo "Google Sign-In config verified (default_web_client_id found)."
+            else
+              echo "::warning::google_app_id found, but default_web_client_id is missing from generated Firebase resources."
+            fi
+          else
+            echo "::warning::Firebase config was NOT compiled into this APK (google_app_id missing). The installed app will show 'Firebase Setup Needed'."
+          fi
 
       - name: Upload debug APK artifact
         id: upload_artifact

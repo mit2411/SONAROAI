@@ -22,6 +22,7 @@ import androidx.compose.material.icons.automirrored.rounded.Logout
 import androidx.compose.material.icons.outlined.FavoriteBorder
 import androidx.compose.material.icons.rounded.Analytics
 import androidx.compose.material.icons.rounded.BarChart
+import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.CreditCard
 import androidx.compose.material.icons.rounded.Description
@@ -490,6 +491,15 @@ fun SonaroDrawerContent(
                 activeContent = Color(0xFF4DA3FF)
             ) {
                 onNavigate(AppRoute.LIBRARY)
+            }
+            DrawerRowItem(
+                label = "Tasks",
+                icon = Icons.Rounded.CheckCircle,
+                selected = currentRoute == AppRoute.TASKS.route,
+                activeContainer = Color(0xFF10223D),
+                activeContent = Color(0xFF4DA3FF)
+            ) {
+                onNavigate(AppRoute.TASKS)
             }
 
             Spacer(modifier = Modifier.height(14.dp))

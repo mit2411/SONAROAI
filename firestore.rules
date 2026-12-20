@@ -124,6 +124,16 @@ service cloud.firestore {
              isValidTimestamp(data.updatedAt);
     }
 
+    function isValidTaskItem(data) {
+      return data.userId is string && data.userId.size() >= 1 && data.userId.size() <= 128 &&
+             data.title is string && data.title.size() >= 1 && data.title.size() <= 140 &&
+             (!('description' in data) || (data.description is string && data.description.size() <= 500)) &&
+             data.priority in ['low', 'medium', 'high'] &&
+             data.completed is bool &&
+             isValidTimestamp(data.createdAt) &&
+             isValidTimestamp(data.updatedAt);
+    }
+
     // Users collection (PII restricted to owner or admin)
     match /users/{userId} {
       allow get: if isValidId(userId) && (isOwner(userId) || isAdmin());
@@ -219,6 +229,25 @@ service cloud.firestore {
                          incoming().keys().hasOnly(['userId', 'songId', 'title', 'artist', 'artworkUrl', 'durationSec', 'source', 'localPath', 'fileSizeBytes', 'createdAt']) &&
                          isValidDownloadEntry(incoming());
         allow delete: if isValidId(userId) && isValidId(songId) && isOwner(userId);
+      }
+
+      // Subcollection: tasks (personal to-do items strictly isolated per owner)
+      match /tasks/{taskId} {
+        allow get: if isValidId(userId) && isValidId(taskId) && isOwner(userId);
+        allow list: if isOwner(userId);
+        allow create: if isValidId(userId) && isValidId(taskId) &&
+                         isOwner(userId) &&
+                         incoming().userId == request.auth.uid &&
+                         incoming().keys().hasAll(['userId', 'title', 'priority', 'completed', 'createdAt', 'updatedAt']) &&
+                         incoming().keys().hasOnly(['userId', 'title', 'description', 'priority', 'completed', 'createdAt', 'updatedAt']) &&
+                         isValidTaskItem(incoming());
+        allow update: if isValidId(userId) && isValidId(taskId) &&
+                         isOwner(userId) &&
+                         isValidTaskItem(incoming()) &&
+                         incoming().userId == existing().userId &&
+                         incoming().createdAt == existing().createdAt &&
+                         incoming().diff(existing()).affectedKeys().hasOnly(['title', 'description', 'priority', 'completed', 'updatedAt']);
+        allow delete: if isValidId(userId) && isValidId(taskId) && isOwner(userId);
       }
     }
 

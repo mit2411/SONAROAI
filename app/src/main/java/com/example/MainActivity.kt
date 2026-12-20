@@ -2,6 +2,7 @@ package com.example
 
 import android.content.Context
 import android.os.Bundle
+import android.util.Log
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
@@ -27,9 +28,11 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.CheckCircle
 import androidx.compose.material.icons.outlined.Home
 import androidx.compose.material.icons.outlined.LibraryMusic
 import androidx.compose.material.icons.outlined.Search
+import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Home
 import androidx.compose.material.icons.rounded.LibraryMusic
@@ -104,6 +107,7 @@ import com.example.ui.screens.LibraryScreen
 import com.example.ui.screens.MusicDnaScreen
 import com.example.ui.screens.PremiumScreen
 import com.example.ui.screens.SearchScreen
+import com.example.ui.screens.TasksScreen
 import com.example.ui.theme.ElevatedCard
 import com.example.ui.theme.MidnightSurface
 import com.example.ui.theme.ObsidianBlack
@@ -136,31 +140,38 @@ class MainActivity : ComponentActivity() {
     }
 }
 
-private fun isFirebaseInitialized(context: Context): Boolean {
+private fun diagnoseFirebaseInit(context: Context): String? {
+    val appCtx = context.applicationContext
     return try {
-        val appCtx = context.applicationContext
-        if (FirebaseApp.getApps(appCtx).isNotEmpty()) {
-            Firebase.auth
+        val hasAppId = appCtx.resources.getIdentifier("google_app_id", "string", appCtx.packageName) != 0
+        val hasApiKey = appCtx.resources.getIdentifier("google_api_key", "string", appCtx.packageName) != 0
+        val hasProjectId = appCtx.resources.getIdentifier("project_id", "string", appCtx.packageName) != 0
+        if (!hasAppId || !hasApiKey || !hasProjectId) {
+            return "Missing Firebase config resources in this APK (appId=$hasAppId, apiKey=$hasApiKey, projectId=$hasProjectId). Confirm app/google-services.json exists inside the app/ folder on GitHub and install the newly built APK."
+        }
+        val initialized = if (FirebaseApp.getApps(appCtx).isNotEmpty()) {
             true
         } else {
-            val initialized = FirebaseApp.initializeApp(appCtx) != null
-            if (initialized) {
-                Firebase.auth
-            }
-            initialized
+            FirebaseApp.initializeApp(appCtx) != null
         }
-    } catch (_: Exception) {
-        false
+        if (!initialized) {
+            return "FirebaseApp.initializeApp returned null even though resources were found."
+        }
+        Firebase.auth
+        null
+    } catch (e: Throwable) {
+        Log.e("SonaroFirebase", "Firebase initialization check failed", e)
+        "${e.javaClass.simpleName}: ${e.message ?: "unknown error"}"
     }
 }
 
 @Composable
 private fun SonaroRootApp() {
     val context = LocalContext.current
-    val firebaseReady = remember(context) { isFirebaseInitialized(context) }
+    val firebaseInitError = remember(context) { diagnoseFirebaseInit(context) }
     var authLegalOverlay by remember { mutableStateOf<String?>(null) }
 
-    if (!firebaseReady) {
+    if (firebaseInitError != null) {
         when (authLegalOverlay) {
             "privacy" -> LegalDocumentScreen(
                 title = "Privacy Policy",
@@ -173,6 +184,7 @@ private fun SonaroRootApp() {
                 onBack = { authLegalOverlay = null }
             )
             else -> FirebaseSetupRequiredScreen(
+                diagnosticMessage = firebaseInitError,
                 onOpenPrivacy = { authLegalOverlay = "privacy" },
                 onOpenTerms = { authLegalOverlay = "terms" }
             )
@@ -226,6 +238,7 @@ private fun SonaroRootApp() {
 
 @Composable
 private fun FirebaseSetupRequiredScreen(
+    diagnosticMessage: String,
     onOpenPrivacy: () -> Unit,
     onOpenTerms: () -> Unit
 ) {
@@ -265,7 +278,7 @@ private fun FirebaseSetupRequiredScreen(
                     textAlign = TextAlign.Center
                 )
                 Text(
-                    text = "This APK was built without app/google-services.json, so Sign-In and cloud sync cannot start yet. Add app/google-services.json inside the app/ folder of your GitHub repository and rebuild the APK.",
+                    text = diagnosticMessage,
                     style = MaterialTheme.typography.bodyMedium,
                     color = TextSecondary,
                     textAlign = TextAlign.Center
@@ -332,6 +345,7 @@ private fun AuthenticatedSonaroShell(
     val downloadsState by vm.downloadsState.collectAsStateWithLifecycle()
     val subscriptionsState by vm.subscriptionsState.collectAsStateWithLifecycle()
     val adEventsState by vm.adEventsState.collectAsStateWithLifecycle()
+    val tasksState by vm.tasksState.collectAsStateWithLifecycle()
     val playback by vm.playbackState.collectAsStateWithLifecycle()
     val showAdBanner by vm.showAdBanner.collectAsStateWithLifecycle()
     val adBannerTitle by vm.adBannerSongTitle.collectAsStateWithLifecycle()
@@ -364,14 +378,14 @@ private fun AuthenticatedSonaroShell(
         scope.launch { drawerState.close() }
         navController.navigate(dest.route) {
             launchSingleTop = true
-            if (dest in listOf(AppRoute.HOME, AppRoute.SEARCH, AppRoute.LIBRARY)) {
+            if (dest in listOf(AppRoute.HOME, AppRoute.SEARCH, AppRoute.LIBRARY, AppRoute.TASKS)) {
                 popUpTo(AppRoute.HOME.route) { saveState = true }
                 restoreState = true
             }
         }
     }
 
-    val isMainTab = currentRoute in listOf(AppRoute.HOME.route, AppRoute.SEARCH.route, AppRoute.LIBRARY.route)
+    val isMainTab = currentRoute in listOf(AppRoute.HOME.route, AppRoute.SEARCH.route, AppRoute.LIBRARY.route, AppRoute.TASKS.route)
     val miniPlayerHeightDp = if (playback.currentSong != null) 78.dp else 0.dp
 
     Box(modifier = Modifier.fillMaxSize().background(ObsidianBlack)) {
@@ -527,6 +541,19 @@ private fun AuthenticatedSonaroShell(
                                     colors = navItemColors(),
                                     modifier = Modifier.testTag("bottom_nav_library")
                                 )
+                                NavigationBarItem(
+                                    selected = currentRoute == AppRoute.TASKS.route,
+                                    onClick = { navigateTo(AppRoute.TASKS) },
+                                    icon = {
+                                        Icon(
+                                            if (currentRoute == AppRoute.TASKS.route) Icons.Rounded.CheckCircle else Icons.Outlined.CheckCircle,
+                                            contentDescription = "Tasks"
+                                        )
+                                    },
+                                    label = { Text("Tasks") },
+                                    colors = navItemColors(),
+                                    modifier = Modifier.testTag("bottom_nav_tasks")
+                                )
                             }
                         }
                     }
@@ -594,6 +621,21 @@ private fun AuthenticatedSonaroShell(
                             onDeletePlaylist = { vm.deletePlaylist(it) },
                             onDeleteDownload = { vm.deleteDownload(it) },
                             onGoPremium = { navigateTo(AppRoute.PREMIUM) }
+                        )
+                    }
+
+                    composable(AppRoute.TASKS.route) {
+                        TasksScreen(
+                            tasksState = tasksState,
+                            bottomPaddingDp = miniPlayerHeightDp,
+                            onAddTask = { title, desc, priority, onDone ->
+                                vm.addTask(title, desc, priority, onDone)
+                            },
+                            onToggleTask = { vm.toggleTaskCompleted(it) },
+                            onUpdateTask = { id, title, desc, priority, onDone ->
+                                vm.updateTask(id, title, desc, priority, onDone)
+                            },
+                            onDeleteTask = { vm.deleteTask(it) }
                         )
                     }
 

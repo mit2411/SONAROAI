@@ -16,6 +16,8 @@ import com.example.data.model.Playlist
 import com.example.data.model.SavedSong
 import com.example.data.model.Song
 import com.example.data.model.SubscriptionRequest
+import com.example.data.model.TaskItem
+import com.example.data.model.TaskPriority
 import com.example.data.model.UiState
 import com.example.data.model.UserProfile
 import com.example.data.remote.MusicApiRepository
@@ -126,6 +128,11 @@ class MainViewModel(
     val adEventsState: StateFlow<UiState<List<AdEvent>>> = repository.observeAdEvents()
         .map<List<AdEvent>, UiState<List<AdEvent>>> { UiState.Success(it) }
         .catch { error -> emitFirestoreError(error, "Failed to load ad analytics", this) }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000L), UiState.Loading)
+
+    val tasksState: StateFlow<UiState<List<TaskItem>>> = repository.observeTasks()
+        .map<List<TaskItem>, UiState<List<TaskItem>>> { UiState.Success(it) }
+        .catch { error -> emitFirestoreError(error, "Failed to load tasks", this) }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000L), UiState.Loading)
 
     private val playerManager: PlayerManager = PlayerManager(
@@ -408,6 +415,56 @@ class MainViewModel(
                 postToast(if (approve) "Approved Premium for ${request.userName}" else "Rejected payment request")
             }.onFailure {
                 postToast("Admin action failed")
+            }
+        }
+    }
+
+    fun addTask(title: String, description: String, priority: TaskPriority, onDone: () -> Unit = {}) {
+        val cleanTitle = title.trim()
+        if (cleanTitle.isEmpty()) {
+            postToast("Please enter a task title")
+            return
+        }
+        viewModelScope.launch {
+            repository.addTask(cleanTitle, description, priority).onSuccess {
+                postToast("Task added")
+                onDone()
+            }.onFailure { e ->
+                postToast(e.localizedMessage ?: "Failed to add task")
+            }
+        }
+    }
+
+    fun toggleTaskCompleted(task: TaskItem) {
+        viewModelScope.launch {
+            repository.toggleTaskCompleted(task.id, !task.completed).onFailure { e ->
+                postToast(e.localizedMessage ?: "Failed to update task")
+            }
+        }
+    }
+
+    fun updateTask(taskId: String, title: String, description: String, priority: TaskPriority, onDone: () -> Unit = {}) {
+        val cleanTitle = title.trim()
+        if (cleanTitle.isEmpty()) {
+            postToast("Please enter a task title")
+            return
+        }
+        viewModelScope.launch {
+            repository.updateTask(taskId, cleanTitle, description, priority).onSuccess {
+                postToast("Task updated")
+                onDone()
+            }.onFailure { e ->
+                postToast(e.localizedMessage ?: "Failed to update task")
+            }
+        }
+    }
+
+    fun deleteTask(taskId: String) {
+        viewModelScope.launch {
+            repository.deleteTask(taskId).onSuccess {
+                postToast("Task deleted")
+            }.onFailure { e ->
+                postToast(e.localizedMessage ?: "Failed to delete task")
             }
         }
     }
