@@ -80,7 +80,7 @@ jobs:
             echo "::warning::sdkmanager not found; relying on preinstalled SDK components in ${SDK_ROOT}."
           else
             set +o pipefail
-            yes | "$SDKMANAGER" --licenses >/dev/null
+            yes 2>/dev/null | "$SDKMANAGER" --licenses >/dev/null
             LICENSE_STATUS=$?
             set -o pipefail
             if [ "$LICENSE_STATUS" -ne 0 ] && [ "$LICENSE_STATUS" -ne 141 ]; then
@@ -111,7 +111,7 @@ jobs:
           ls -1 "${SDK_ROOT}/build-tools" 2>/dev/null || echo "<none>"
 
           if [ ! -s "app/google-services.json" ]; then
-            echo "::warning::app/google-services.json is missing from the repository. Builds referencing R.string.default_web_client_id will fail."
+            echo "::warning::app/google-services.json is missing from the repository. Upload it to app/google-services.json so Firebase Auth and Firestore work in the installed APK."
           fi
 
       - name: Create temporary debug keystore
