@@ -76,11 +76,42 @@ jobs:
             SDKMANAGER="${SDK_ROOT}/cmdline-tools/latest/bin/sdkmanager"
           fi
 
-          if [ -n "$SDKMANAGER" ]; then
-            yes | "$SDKMANAGER" --licenses >/dev/null 2>&1 || true
-            if [ ! -d "${SDK_ROOT}/platforms/android-37" ] && [ ! -d "${SDK_ROOT}/platforms/android-37.0" ]; then
-              "$SDKMANAGER" "platforms;android-37.0" || "$SDKMANAGER" "platforms;android-37" || true
+          if [ -z "$SDKMANAGER" ]; then
+            echo "::warning::sdkmanager not found; relying on preinstalled SDK components in ${SDK_ROOT}."
+          else
+            set +o pipefail
+            yes | "$SDKMANAGER" --licenses >/dev/null
+            LICENSE_STATUS=$?
+            set -o pipefail
+            if [ "$LICENSE_STATUS" -ne 0 ] && [ "$LICENSE_STATUS" -ne 141 ]; then
+              echo "::warning::sdkmanager --licenses exited with code ${LICENSE_STATUS}."
             fi
+
+            PACKAGES=""
+            if [ ! -d "${SDK_ROOT}/platform-tools" ]; then
+              PACKAGES="${PACKAGES} platform-tools"
+            fi
+            if [ ! -d "${SDK_ROOT}/platforms/android-37.0" ]; then
+              PACKAGES="${PACKAGES} platforms;android-37.0"
+            fi
+            if [ ! -d "${SDK_ROOT}/build-tools/37.0.0" ]; then
+              PACKAGES="${PACKAGES} build-tools;37.0.0"
+            fi
+
+            if [ -n "$PACKAGES" ]; then
+              echo "Installing Android SDK packages:${PACKAGES}"
+              # shellcheck disable=SC2086
+              "$SDKMANAGER" --sdk_root="${SDK_ROOT}" $PACKAGES
+            fi
+          fi
+
+          echo "Installed SDK platforms:"
+          ls -1 "${SDK_ROOT}/platforms" 2>/dev/null || echo "<none>"
+          echo "Installed SDK build-tools:"
+          ls -1 "${SDK_ROOT}/build-tools" 2>/dev/null || echo "<none>"
+
+          if [ ! -s "app/google-services.json" ]; then
+            echo "::warning::app/google-services.json is missing from the repository. Builds referencing R.string.default_web_client_id will fail."
           fi
 
       - name: Create temporary debug keystore
