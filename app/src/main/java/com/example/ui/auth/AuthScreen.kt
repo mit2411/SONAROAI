@@ -77,6 +77,7 @@ import com.google.android.libraries.identity.googleid.GetSignInWithGoogleOption
 import com.google.android.libraries.identity.googleid.GoogleIdTokenCredential
 import com.google.android.libraries.identity.googleid.GoogleIdTokenCredential.Companion.TYPE_GOOGLE_ID_TOKEN_CREDENTIAL
 import com.google.firebase.Firebase
+import com.google.firebase.FirebaseApp
 import com.google.firebase.auth.GoogleAuthProvider
 import com.google.firebase.auth.auth
 import kotlinx.coroutines.CancellationException
@@ -100,9 +101,12 @@ fun AuthScreen(
     var isLoading by remember { mutableStateOf(false) }
     var errorMessage by remember { mutableStateOf<String?>(null) }
 
-    // Attempt silent auto sign-in ONLY if user already has an active Firebase session
+    // Attempt silent auto sign-in ONLY if Firebase is initialized and user already has a session
     LaunchedEffect(Unit) {
-        if (Firebase.auth.currentUser != null) {
+        val hasActiveUser = runCatching {
+            FirebaseApp.getApps(context.applicationContext).isNotEmpty() && Firebase.auth.currentUser != null
+        }.getOrDefault(false)
+        if (hasActiveUser) {
             onAuthSuccess()
         }
     }
@@ -355,7 +359,14 @@ fun attemptAutoSignIn(
     onUnauthenticated: () -> Unit,
     scope: CoroutineScope
 ) {
-    if (Firebase.auth.currentUser != null) {
+    val isInitialized = runCatching {
+        FirebaseApp.getApps(context.applicationContext).isNotEmpty()
+    }.getOrDefault(false)
+    if (!isInitialized) {
+        onUnauthenticated()
+        return
+    }
+    if (runCatching { Firebase.auth.currentUser != null }.getOrDefault(false)) {
         onAuthSuccess()
         return
     }
@@ -398,6 +409,13 @@ fun onGoogleSignInClicked(
     scope: CoroutineScope,
     onAuthCancelled: () -> Unit = {}
 ) {
+    val isInitialized = runCatching {
+        FirebaseApp.getApps(context.applicationContext).isNotEmpty()
+    }.getOrDefault(false)
+    if (!isInitialized) {
+        onAuthError("Firebase is not configured in this build (missing app/google-services.json).")
+        return
+    }
     val activity = context.findActivity() ?: run {
         onAuthError("Unable to launch Google Sign-In without an Activity context")
         return
@@ -444,7 +462,7 @@ fun performSignOut(
             } catch (e: Exception) {
                 Log.w("Auth", "Failed to clear credential state: ${e.message}")
             } finally {
-                Firebase.auth.signOut()
+                runCatching { Firebase.auth.signOut() }
                 onSignOutComplete()
             }
         }

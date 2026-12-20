@@ -1,5 +1,6 @@
 package com.example
 
+import android.content.Context
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
@@ -8,6 +9,7 @@ import androidx.activity.enableEdgeToEdge
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -21,6 +23,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -108,7 +111,9 @@ import com.example.ui.theme.SonicEmerald
 import com.example.ui.theme.SonicGold
 import com.example.ui.theme.SonaroTheme
 import com.example.ui.theme.TextSecondary
+import androidx.compose.ui.text.style.TextAlign
 import com.google.firebase.Firebase
+import com.google.firebase.FirebaseApp
 import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.auth.auth
 import kotlinx.coroutines.launch
@@ -131,17 +136,61 @@ class MainActivity : ComponentActivity() {
     }
 }
 
+private fun isFirebaseInitialized(context: Context): Boolean {
+    return try {
+        val appCtx = context.applicationContext
+        if (FirebaseApp.getApps(appCtx).isNotEmpty()) {
+            Firebase.auth
+            true
+        } else {
+            val initialized = FirebaseApp.initializeApp(appCtx) != null
+            if (initialized) {
+                Firebase.auth
+            }
+            initialized
+        }
+    } catch (_: Exception) {
+        false
+    }
+}
+
 @Composable
 private fun SonaroRootApp() {
-    var currentUser by remember { mutableStateOf(Firebase.auth.currentUser) }
+    val context = LocalContext.current
+    val firebaseReady = remember(context) { isFirebaseInitialized(context) }
     var authLegalOverlay by remember { mutableStateOf<String?>(null) }
 
-    DisposableEffect(Unit) {
-        val listener = FirebaseAuth.AuthStateListener { auth ->
-            currentUser = auth.currentUser
+    if (!firebaseReady) {
+        when (authLegalOverlay) {
+            "privacy" -> LegalDocumentScreen(
+                title = "Privacy Policy",
+                sections = PrivacyPolicySections,
+                onBack = { authLegalOverlay = null }
+            )
+            "terms" -> LegalDocumentScreen(
+                title = "Terms & Conditions",
+                sections = TermsConditionsSections,
+                onBack = { authLegalOverlay = null }
+            )
+            else -> FirebaseSetupRequiredScreen(
+                onOpenPrivacy = { authLegalOverlay = "privacy" },
+                onOpenTerms = { authLegalOverlay = "terms" }
+            )
         }
-        Firebase.auth.addAuthStateListener(listener)
-        onDispose { Firebase.auth.removeAuthStateListener(listener) }
+        return
+    }
+
+    var currentUser by remember {
+        mutableStateOf(runCatching { Firebase.auth.currentUser }.getOrNull())
+    }
+
+    DisposableEffect(Unit) {
+        val auth = runCatching { Firebase.auth }.getOrNull()
+        val listener = FirebaseAuth.AuthStateListener { updatedAuth ->
+            currentUser = updatedAuth.currentUser
+        }
+        auth?.addAuthStateListener(listener)
+        onDispose { auth?.removeAuthStateListener(listener) }
     }
 
     if (currentUser == null) {
@@ -157,7 +206,9 @@ private fun SonaroRootApp() {
                 onBack = { authLegalOverlay = null }
             )
             else -> AuthScreen(
-                onAuthSuccess = { currentUser = Firebase.auth.currentUser },
+                onAuthSuccess = {
+                    currentUser = runCatching { Firebase.auth.currentUser }.getOrNull()
+                },
                 onOpenPrivacy = { authLegalOverlay = "privacy" },
                 onOpenTerms = { authLegalOverlay = "terms" }
             )
@@ -169,6 +220,75 @@ private fun SonaroRootApp() {
                 currentUserId = uid,
                 onSignedOut = { currentUser = null }
             )
+        }
+    }
+}
+
+@Composable
+private fun FirebaseSetupRequiredScreen(
+    onOpenPrivacy: () -> Unit,
+    onOpenTerms: () -> Unit
+) {
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(ObsidianBlack)
+            .windowInsetsPadding(WindowInsets.statusBars)
+            .windowInsetsPadding(WindowInsets.navigationBars)
+            .padding(24.dp),
+        contentAlignment = Alignment.Center
+    ) {
+        Surface(
+            color = ElevatedCard,
+            shape = RoundedCornerShape(24.dp),
+            modifier = Modifier
+                .fillMaxWidth()
+                .widthIn(max = 460.dp)
+        ) {
+            Column(
+                modifier = Modifier.padding(24.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                AsyncImage(
+                    model = R.drawable.img_sonara_logo,
+                    contentDescription = "SONARA AI Logo",
+                    contentScale = ContentScale.Crop,
+                    modifier = Modifier
+                        .size(84.dp)
+                        .clip(RoundedCornerShape(20.dp))
+                )
+                Text(
+                    text = "Firebase Setup Needed",
+                    style = MaterialTheme.typography.headlineMedium,
+                    color = MaterialTheme.colorScheme.onBackground,
+                    textAlign = TextAlign.Center
+                )
+                Text(
+                    text = "This APK was built without app/google-services.json, so Sign-In and cloud sync cannot start yet. Add app/google-services.json inside the app/ folder of your GitHub repository and rebuild the APK.",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = TextSecondary,
+                    textAlign = TextAlign.Center
+                )
+                Spacer(modifier = Modifier.height(4.dp))
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    TextButton(
+                        onClick = onOpenPrivacy,
+                        modifier = Modifier.testTag("setup_privacy_button")
+                    ) {
+                        Text("Privacy Policy", color = SonicEmerald)
+                    }
+                    TextButton(
+                        onClick = onOpenTerms,
+                        modifier = Modifier.testTag("setup_terms_button")
+                    ) {
+                        Text("Terms", color = SonicEmerald)
+                    }
+                }
+            }
         }
     }
 }
