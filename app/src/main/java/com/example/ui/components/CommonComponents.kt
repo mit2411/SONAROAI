@@ -18,6 +18,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.Login
 import androidx.compose.material.icons.automirrored.rounded.Logout
 import androidx.compose.material.icons.outlined.FavoriteBorder
 import androidx.compose.material.icons.rounded.Analytics
@@ -404,8 +405,11 @@ fun SonaroDrawerContent(
     profile: UserProfile?,
     currentRoute: String,
     isAdmin: Boolean,
+    isSignedInWithGoogle: Boolean = false,
+    canUseGoogleSignIn: Boolean = false,
     onNavigate: (AppRoute) -> Unit,
     onClose: () -> Unit,
+    onSignInClick: () -> Unit = {},
     onSignOut: () -> Unit
 ) {
     ModalDrawerSheet(
@@ -607,18 +611,33 @@ fun SonaroDrawerContent(
 
             Spacer(modifier = Modifier.height(8.dp))
 
-            NavigationDrawerItem(
-                label = { Text("Sign Out", style = MaterialTheme.typography.titleMedium) },
-                icon = { Icon(Icons.AutoMirrored.Rounded.Logout, contentDescription = null) },
-                selected = false,
-                onClick = onSignOut,
-                colors = NavigationDrawerItemDefaults.colors(
-                    unselectedContainerColor = Color.Transparent,
-                    unselectedIconColor = SonicCoral,
-                    unselectedTextColor = SonicCoral
-                ),
-                modifier = Modifier.testTag("sign_out_button")
-            )
+            if (isSignedInWithGoogle) {
+                NavigationDrawerItem(
+                    label = { Text("Sign Out", style = MaterialTheme.typography.titleMedium) },
+                    icon = { Icon(Icons.AutoMirrored.Rounded.Logout, contentDescription = null) },
+                    selected = false,
+                    onClick = onSignOut,
+                    colors = NavigationDrawerItemDefaults.colors(
+                        unselectedContainerColor = Color.Transparent,
+                        unselectedIconColor = SonicCoral,
+                        unselectedTextColor = SonicCoral
+                    ),
+                    modifier = Modifier.testTag("sign_out_button")
+                )
+            } else if (canUseGoogleSignIn) {
+                NavigationDrawerItem(
+                    label = { Text("Sign in with Google", style = MaterialTheme.typography.titleMedium) },
+                    icon = { Icon(Icons.AutoMirrored.Rounded.Login, contentDescription = null) },
+                    selected = false,
+                    onClick = onSignInClick,
+                    colors = NavigationDrawerItemDefaults.colors(
+                        unselectedContainerColor = Color.Transparent,
+                        unselectedIconColor = SonicEmerald,
+                        unselectedTextColor = SonicEmerald
+                    ),
+                    modifier = Modifier.testTag("drawer_sign_in_button")
+                )
+            }
         }
     }
 }

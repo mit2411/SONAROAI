@@ -6,6 +6,7 @@ import androidx.lifecycle.viewModelScope
 import com.example.data.audio.PlaybackUiState
 import com.example.data.audio.PlayerManager
 import com.example.data.firebase.FirestoreRepository
+import com.example.data.local.LocalUserStore
 import com.example.data.model.AdEvent
 import com.example.data.model.AudioQuality
 import com.example.data.model.DownloadEntry
@@ -55,7 +56,8 @@ data class HomeFeedState(
 @OptIn(FlowPreview::class)
 class MainViewModel(
     private val appContext: Context,
-    private val repository: FirestoreRepository,
+    private val repository: FirestoreRepository? = null,
+    private val localStore: LocalUserStore = LocalUserStore(appContext),
     private val musicApi: MusicApiRepository = MusicApiRepository(),
     private val downloadManager: OfflineDownloadManager = OfflineDownloadManager(appContext)
 ) : ViewModel() {
@@ -93,47 +95,47 @@ class MainViewModel(
     private var songsSinceLastAd = 0
 
     val isAdmin: Boolean
-        get() = repository.isCurrentUserAdmin()
+        get() = repository?.isCurrentUserAdmin() == true
 
-    val profileState: StateFlow<UiState<UserProfile?>> = repository.observeProfile()
+    val profileState: StateFlow<UiState<UserProfile?>> = (repository?.observeProfile() ?: localStore.profile)
         .map<UserProfile?, UiState<UserProfile?>> { UiState.Success(it) }
         .catch { error -> emitFirestoreError(error, "Failed to load profile", this) }
-        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000L), UiState.Loading)
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000L), if (repository == null) UiState.Success(localStore.profile.value) else UiState.Loading)
 
-    val likedSongsState: StateFlow<UiState<List<SavedSong>>> = repository.observeLikedSongs()
+    val likedSongsState: StateFlow<UiState<List<SavedSong>>> = (repository?.observeLikedSongs() ?: localStore.likedSongs)
         .map<List<SavedSong>, UiState<List<SavedSong>>> { UiState.Success(it) }
         .catch { error -> emitFirestoreError(error, "Failed to load liked songs", this) }
-        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000L), UiState.Loading)
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000L), if (repository == null) UiState.Success(localStore.likedSongs.value) else UiState.Loading)
 
-    val playlistsState: StateFlow<UiState<List<Playlist>>> = repository.observePlaylists()
+    val playlistsState: StateFlow<UiState<List<Playlist>>> = (repository?.observePlaylists() ?: localStore.playlists)
         .map<List<Playlist>, UiState<List<Playlist>>> { UiState.Success(it) }
         .catch { error -> emitFirestoreError(error, "Failed to load playlists", this) }
-        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000L), UiState.Loading)
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000L), if (repository == null) UiState.Success(localStore.playlists.value) else UiState.Loading)
 
-    val historyState: StateFlow<UiState<List<HistoryEntry>>> = repository.observeHistory()
+    val historyState: StateFlow<UiState<List<HistoryEntry>>> = (repository?.observeHistory() ?: localStore.history)
         .map<List<HistoryEntry>, UiState<List<HistoryEntry>>> { UiState.Success(it) }
         .catch { error -> emitFirestoreError(error, "Failed to load history", this) }
-        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000L), UiState.Loading)
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000L), if (repository == null) UiState.Success(localStore.history.value) else UiState.Loading)
 
-    val downloadsState: StateFlow<UiState<List<DownloadEntry>>> = repository.observeDownloads()
+    val downloadsState: StateFlow<UiState<List<DownloadEntry>>> = (repository?.observeDownloads() ?: localStore.downloads)
         .map<List<DownloadEntry>, UiState<List<DownloadEntry>>> { UiState.Success(it) }
         .catch { error -> emitFirestoreError(error, "Failed to load downloads", this) }
-        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000L), UiState.Loading)
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000L), if (repository == null) UiState.Success(localStore.downloads.value) else UiState.Loading)
 
-    val subscriptionsState: StateFlow<UiState<List<SubscriptionRequest>>> = repository.observeSubscriptions()
+    val subscriptionsState: StateFlow<UiState<List<SubscriptionRequest>>> = (repository?.observeSubscriptions() ?: localStore.subscriptions)
         .map<List<SubscriptionRequest>, UiState<List<SubscriptionRequest>>> { UiState.Success(it) }
         .catch { error -> emitFirestoreError(error, "Failed to load subscriptions", this) }
-        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000L), UiState.Loading)
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000L), if (repository == null) UiState.Success(localStore.subscriptions.value) else UiState.Loading)
 
-    val adEventsState: StateFlow<UiState<List<AdEvent>>> = repository.observeAdEvents()
+    val adEventsState: StateFlow<UiState<List<AdEvent>>> = (repository?.observeAdEvents() ?: localStore.adEvents)
         .map<List<AdEvent>, UiState<List<AdEvent>>> { UiState.Success(it) }
         .catch { error -> emitFirestoreError(error, "Failed to load ad analytics", this) }
-        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000L), UiState.Loading)
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000L), if (repository == null) UiState.Success(localStore.adEvents.value) else UiState.Loading)
 
-    val tasksState: StateFlow<UiState<List<TaskItem>>> = repository.observeTasks()
+    val tasksState: StateFlow<UiState<List<TaskItem>>> = (repository?.observeTasks() ?: localStore.tasks)
         .map<List<TaskItem>, UiState<List<TaskItem>>> { UiState.Success(it) }
         .catch { error -> emitFirestoreError(error, "Failed to load tasks", this) }
-        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000L), UiState.Loading)
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000L), if (repository == null) UiState.Success(localStore.tasks.value) else UiState.Loading)
 
     private val playerManager: PlayerManager = PlayerManager(
         context = appContext,
@@ -156,8 +158,10 @@ class MainViewModel(
     val playbackState: StateFlow<PlaybackUiState> = playerManager.state
 
     init {
-        viewModelScope.launch {
-            repository.ensureUserProfile(acceptedTerms = true)
+        if (repository != null) {
+            viewModelScope.launch {
+                repository.ensureUserProfile(acceptedTerms = true)
+            }
         }
         loadHomeTrending()
         observeLiveSearch()
@@ -273,7 +277,11 @@ class MainViewModel(
         }
         if (!isPremiumUser()) {
             _sessionSkipsUsed.update { it + 1 }
-            viewModelScope.launch { repository.recordSkipUsed() }
+            if (repository != null) {
+                viewModelScope.launch { repository.recordSkipUsed() }
+            } else {
+                localStore.recordSkipUsed()
+            }
         }
         playerManager.nextSong(preferHighQuality = isHighQualityEnabled())
     }
@@ -284,14 +292,22 @@ class MainViewModel(
 
     private fun handleTrackStarted(song: Song) {
         viewModelScope.launch {
-            repository.recordSongPlayed(song)
+            if (repository != null) {
+                repository.recordSongPlayed(song)
+            } else {
+                localStore.recordSongPlayed(song)
+            }
             if (!isPremiumUser()) {
                 songsSinceLastAd++
                 if (songsSinceLastAd >= AD_TRIGGER_INTERVAL_SONGS) {
                     songsSinceLastAd = 0
                     _adBannerSongTitle.value = song.title
                     _showAdBanner.value = true
-                    repository.recordAdImpression(song.title, "interstitial_banner")
+                    if (repository != null) {
+                        repository.recordAdImpression(song.title, "interstitial_banner")
+                    } else {
+                        localStore.recordAdImpression(song.title, "interstitial_banner")
+                    }
                 }
             }
         }
@@ -303,14 +319,23 @@ class MainViewModel(
 
     fun logHomeAdImpression() {
         if (isPremiumUser()) return
-        viewModelScope.launch {
-            repository.recordAdImpression("Home Feed", "home_banner")
+        if (repository != null) {
+            viewModelScope.launch {
+                repository.recordAdImpression("Home Feed", "home_banner")
+            }
+        } else {
+            localStore.recordAdImpression("Home Feed", "home_banner")
         }
     }
 
     fun toggleLikeSong(song: Song) {
         val currentLikes = (likedSongsState.value as? UiState.Success)?.data.orEmpty()
         val isLiked = currentLikes.any { it.songId == song.id || it.id == song.safeDocId }
+        if (repository == null) {
+            val nowLiked = localStore.toggleLikeSong(song, isLiked)
+            postToast(if (nowLiked) "Added to Liked Songs" else "Removed from Liked Songs")
+            return
+        }
         viewModelScope.launch {
             repository.toggleLikeSong(song, isLiked).onSuccess { nowLiked ->
                 postToast(if (nowLiked) "Added to Liked Songs" else "Removed from Liked Songs")
@@ -321,6 +346,11 @@ class MainViewModel(
     }
 
     fun createPlaylist(name: String, description: String) {
+        if (repository == null) {
+            localStore.createPlaylist(name, description)
+            postToast("Playlist \"$name\" created")
+            return
+        }
         viewModelScope.launch {
             repository.createPlaylist(name, description).onSuccess {
                 postToast("Playlist \"$name\" created")
@@ -331,6 +361,11 @@ class MainViewModel(
     }
 
     fun addSongToPlaylist(playlist: Playlist, song: Song) {
+        if (repository == null) {
+            localStore.addSongToPlaylist(playlist.id, song.id)
+            postToast("Added to ${playlist.name}")
+            return
+        }
         viewModelScope.launch {
             repository.addSongToPlaylist(playlist, song.id).onSuccess {
                 postToast("Added to ${playlist.name}")
@@ -341,6 +376,11 @@ class MainViewModel(
     }
 
     fun deletePlaylist(playlistId: String) {
+        if (repository == null) {
+            localStore.deletePlaylist(playlistId)
+            postToast("Playlist deleted")
+            return
+        }
         viewModelScope.launch {
             repository.deletePlaylist(playlistId).onSuccess {
                 postToast("Playlist deleted")
@@ -367,7 +407,11 @@ class MainViewModel(
                 return@launch
             }
             downloadManager.downloadSong(song, url).onSuccess { (path, size) ->
-                repository.saveDownloadMetadata(song, path, size)
+                if (repository != null) {
+                    repository.saveDownloadMetadata(song, path, size)
+                } else {
+                    localStore.saveDownloadMetadata(song, path, size)
+                }
                 postToast("Saved offline: ${song.title}")
             }.onFailure { e ->
                 postToast(e.localizedMessage ?: "Offline download failed")
@@ -379,7 +423,12 @@ class MainViewModel(
     fun deleteDownload(entry: DownloadEntry) {
         viewModelScope.launch {
             downloadManager.deleteFile(entry.localPath)
-            repository.deleteDownloadMetadata(entry.id.ifBlank { entry.songId })
+            val docId = entry.id.ifBlank { entry.songId }
+            if (repository != null) {
+                repository.deleteDownloadMetadata(docId)
+            } else {
+                localStore.deleteDownloadMetadata(docId)
+            }
             postToast("Removed offline copy")
         }
     }
@@ -391,6 +440,11 @@ class MainViewModel(
             return
         }
         val next = if (profile.quality == AudioQuality.HIGH) AudioQuality.STANDARD else AudioQuality.HIGH
+        if (repository == null) {
+            localStore.updateAudioQuality(next)
+            postToast("Audio quality set to ${next.label}")
+            return
+        }
         viewModelScope.launch {
             repository.updateAudioQuality(next).onSuccess {
                 postToast("Audio quality set to ${next.label}")
@@ -399,6 +453,12 @@ class MainViewModel(
     }
 
     fun submitUpiPayment(planName: String, amountInr: Int, utrReference: String, onComplete: () -> Unit) {
+        if (repository == null) {
+            localStore.submitUpiPaymentClaim(planName, amountInr, utrReference)
+            postToast("Payment submitted! Status: Verification Pending")
+            onComplete()
+            return
+        }
         viewModelScope.launch {
             repository.submitUpiPaymentClaim(planName, amountInr, utrReference).onSuccess {
                 postToast("Payment submitted! Status: Verification Pending")
@@ -410,8 +470,12 @@ class MainViewModel(
     }
 
     fun adminReviewPayment(request: SubscriptionRequest, approve: Boolean) {
+        val repo = repository ?: run {
+            postToast("Sign in with Google as admin to review cloud payments")
+            return
+        }
         viewModelScope.launch {
-            repository.adminReviewSubscription(request, approve).onSuccess {
+            repo.adminReviewSubscription(request, approve).onSuccess {
                 postToast(if (approve) "Approved Premium for ${request.userName}" else "Rejected payment request")
             }.onFailure {
                 postToast("Admin action failed")
@@ -425,6 +489,12 @@ class MainViewModel(
             postToast("Please enter a task title")
             return
         }
+        if (repository == null) {
+            localStore.addTask(cleanTitle, description, priority)
+            postToast("Task added")
+            onDone()
+            return
+        }
         viewModelScope.launch {
             repository.addTask(cleanTitle, description, priority).onSuccess {
                 postToast("Task added")
@@ -436,6 +506,10 @@ class MainViewModel(
     }
 
     fun toggleTaskCompleted(task: TaskItem) {
+        if (repository == null) {
+            localStore.toggleTaskCompleted(task.id, !task.completed)
+            return
+        }
         viewModelScope.launch {
             repository.toggleTaskCompleted(task.id, !task.completed).onFailure { e ->
                 postToast(e.localizedMessage ?: "Failed to update task")
@@ -449,6 +523,12 @@ class MainViewModel(
             postToast("Please enter a task title")
             return
         }
+        if (repository == null) {
+            localStore.updateTask(taskId, cleanTitle, description, priority)
+            postToast("Task updated")
+            onDone()
+            return
+        }
         viewModelScope.launch {
             repository.updateTask(taskId, cleanTitle, description, priority).onSuccess {
                 postToast("Task updated")
@@ -460,6 +540,11 @@ class MainViewModel(
     }
 
     fun deleteTask(taskId: String) {
+        if (repository == null) {
+            localStore.deleteTask(taskId)
+            postToast("Task deleted")
+            return
+        }
         viewModelScope.launch {
             repository.deleteTask(taskId).onSuccess {
                 postToast("Task deleted")

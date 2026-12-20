@@ -84,6 +84,7 @@ import androidx.navigation.compose.composable
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import com.example.data.firebase.FirestoreRepository
+import com.example.data.local.LocalUserStore
 import com.example.data.model.AppRoute
 import com.example.data.model.AudioQuality
 import com.example.data.model.Song
@@ -93,6 +94,7 @@ import com.example.ui.auth.AuthScreen
 import com.example.ui.auth.LegalDocumentScreen
 import com.example.ui.auth.PrivacyPolicySections
 import com.example.ui.auth.TermsConditionsSections
+import com.example.ui.auth.TermsConsentScreen
 import com.example.ui.auth.performSignOut
 import com.example.ui.components.AdBannerCard
 import com.example.ui.components.FullScreenNowPlayingOverlay
@@ -168,139 +170,98 @@ private fun diagnoseFirebaseInit(context: Context): String? {
 @Composable
 private fun SonaroRootApp() {
     val context = LocalContext.current
-    val firebaseInitError = remember(context) { diagnoseFirebaseInit(context) }
+    val localStore = remember(context) { LocalUserStore(context) }
+    val firebaseReady = remember(context) { diagnoseFirebaseInit(context) == null }
+
+    var termsAccepted by remember { mutableStateOf(localStore.hasAcceptedTerms()) }
     var authLegalOverlay by remember { mutableStateOf<String?>(null) }
+    var showOptionalAuthScreen by remember { mutableStateOf(false) }
 
-    if (firebaseInitError != null) {
-        when (authLegalOverlay) {
-            "privacy" -> LegalDocumentScreen(
-                title = "Privacy Policy",
-                sections = PrivacyPolicySections,
-                onBack = { authLegalOverlay = null }
-            )
-            "terms" -> LegalDocumentScreen(
-                title = "Terms & Conditions",
-                sections = TermsConditionsSections,
-                onBack = { authLegalOverlay = null }
-            )
-            else -> FirebaseSetupRequiredScreen(
-                diagnosticMessage = firebaseInitError,
-                onOpenPrivacy = { authLegalOverlay = "privacy" },
-                onOpenTerms = { authLegalOverlay = "terms" }
-            )
-        }
-        return
+    var currentUser by remember(firebaseReady) {
+        mutableStateOf(
+            if (firebaseReady) runCatching { Firebase.auth.currentUser }.getOrNull() else null
+        )
     }
 
-    var currentUser by remember {
-        mutableStateOf(runCatching { Firebase.auth.currentUser }.getOrNull())
-    }
-
-    DisposableEffect(Unit) {
-        val auth = runCatching { Firebase.auth }.getOrNull()
-        val listener = FirebaseAuth.AuthStateListener { updatedAuth ->
-            currentUser = updatedAuth.currentUser
-        }
-        auth?.addAuthStateListener(listener)
-        onDispose { auth?.removeAuthStateListener(listener) }
-    }
-
-    if (currentUser == null) {
-        when (authLegalOverlay) {
-            "privacy" -> LegalDocumentScreen(
-                title = "Privacy Policy",
-                sections = PrivacyPolicySections,
-                onBack = { authLegalOverlay = null }
-            )
-            "terms" -> LegalDocumentScreen(
-                title = "Terms & Conditions",
-                sections = TermsConditionsSections,
-                onBack = { authLegalOverlay = null }
-            )
-            else -> AuthScreen(
-                onAuthSuccess = {
-                    currentUser = runCatching { Firebase.auth.currentUser }.getOrNull()
-                },
-                onOpenPrivacy = { authLegalOverlay = "privacy" },
-                onOpenTerms = { authLegalOverlay = "terms" }
-            )
-        }
-    } else {
-        val uid = currentUser!!.uid
-        key(uid) {
-            AuthenticatedSonaroShell(
-                currentUserId = uid,
-                onSignedOut = { currentUser = null }
-            )
+    DisposableEffect(firebaseReady) {
+        if (!firebaseReady) {
+            onDispose { }
+        } else {
+            val auth = runCatching { Firebase.auth }.getOrNull()
+            val listener = FirebaseAuth.AuthStateListener { updatedAuth ->
+                currentUser = updatedAuth.currentUser
+            }
+            auth?.addAuthStateListener(listener)
+            onDispose { auth?.removeAuthStateListener(listener) }
         }
     }
-}
 
-@Composable
-private fun FirebaseSetupRequiredScreen(
-    diagnosticMessage: String,
-    onOpenPrivacy: () -> Unit,
-    onOpenTerms: () -> Unit
-) {
-    Box(
-        modifier = Modifier
-            .fillMaxSize()
-            .background(ObsidianBlack)
-            .windowInsetsPadding(WindowInsets.statusBars)
-            .windowInsetsPadding(WindowInsets.navigationBars)
-            .padding(24.dp),
-        contentAlignment = Alignment.Center
-    ) {
-        Surface(
-            color = ElevatedCard,
-            shape = RoundedCornerShape(24.dp),
-            modifier = Modifier
-                .fillMaxWidth()
-                .widthIn(max = 460.dp)
-        ) {
-            Column(
-                modifier = Modifier.padding(24.dp),
-                horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.spacedBy(12.dp)
-            ) {
-                AsyncImage(
-                    model = R.drawable.img_sonara_logo,
-                    contentDescription = "SONARA AI Logo",
-                    contentScale = ContentScale.Crop,
-                    modifier = Modifier
-                        .size(84.dp)
-                        .clip(RoundedCornerShape(20.dp))
+    when {
+        !termsAccepted -> {
+            when (authLegalOverlay) {
+                "privacy" -> LegalDocumentScreen(
+                    title = "Privacy Policy",
+                    sections = PrivacyPolicySections,
+                    onBack = { authLegalOverlay = null }
                 )
-                Text(
-                    text = "Firebase Setup Needed",
-                    style = MaterialTheme.typography.headlineMedium,
-                    color = MaterialTheme.colorScheme.onBackground,
-                    textAlign = TextAlign.Center
+                "terms" -> LegalDocumentScreen(
+                    title = "Terms & Conditions",
+                    sections = TermsConditionsSections,
+                    onBack = { authLegalOverlay = null }
                 )
-                Text(
-                    text = diagnosticMessage,
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = TextSecondary,
-                    textAlign = TextAlign.Center
+                else -> TermsConsentScreen(
+                    onContinue = {
+                        localStore.setTermsAccepted(true)
+                        termsAccepted = true
+                    },
+                    onOpenPrivacy = { authLegalOverlay = "privacy" },
+                    onOpenTerms = { authLegalOverlay = "terms" }
                 )
-                Spacer(modifier = Modifier.height(4.dp))
-                Row(
-                    horizontalArrangement = Arrangement.spacedBy(12.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    TextButton(
-                        onClick = onOpenPrivacy,
-                        modifier = Modifier.testTag("setup_privacy_button")
-                    ) {
-                        Text("Privacy Policy", color = SonicEmerald)
-                    }
-                    TextButton(
-                        onClick = onOpenTerms,
-                        modifier = Modifier.testTag("setup_terms_button")
-                    ) {
-                        Text("Terms", color = SonicEmerald)
-                    }
+            }
+        }
+
+        showOptionalAuthScreen && firebaseReady -> {
+            BackHandler {
+                if (authLegalOverlay != null) {
+                    authLegalOverlay = null
+                } else {
+                    showOptionalAuthScreen = false
                 }
+            }
+            when (authLegalOverlay) {
+                "privacy" -> LegalDocumentScreen(
+                    title = "Privacy Policy",
+                    sections = PrivacyPolicySections,
+                    onBack = { authLegalOverlay = null }
+                )
+                "terms" -> LegalDocumentScreen(
+                    title = "Terms & Conditions",
+                    sections = TermsConditionsSections,
+                    onBack = { authLegalOverlay = null }
+                )
+                else -> AuthScreen(
+                    onAuthSuccess = {
+                        currentUser = runCatching { Firebase.auth.currentUser }.getOrNull()
+                        showOptionalAuthScreen = false
+                    },
+                    onOpenPrivacy = { authLegalOverlay = "privacy" },
+                    onOpenTerms = { authLegalOverlay = "terms" }
+                )
+            }
+        }
+
+        else -> {
+            val shellKey = currentUser?.uid ?: "local_user"
+            val signedInWithGoogle = currentUser != null
+            key(shellKey) {
+                MainSonaroShell(
+                    shellKey = shellKey,
+                    firebaseReady = firebaseReady,
+                    isSignedInWithGoogle = signedInWithGoogle,
+                    canUseGoogleSignIn = firebaseReady && !signedInWithGoogle,
+                    onSignInClick = { showOptionalAuthScreen = true },
+                    onSignedOut = { currentUser = null }
+                )
             }
         }
     }
@@ -308,20 +269,32 @@ private fun FirebaseSetupRequiredScreen(
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun AuthenticatedSonaroShell(
-    currentUserId: String,
+private fun MainSonaroShell(
+    shellKey: String,
+    firebaseReady: Boolean,
+    isSignedInWithGoogle: Boolean,
+    canUseGoogleSignIn: Boolean,
+    onSignInClick: () -> Unit,
     onSignedOut: () -> Unit
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
-    val credentialManager = remember(context) { CredentialManager.create(context) }
 
     val vm: MainViewModel = viewModel(
-        key = currentUserId,
+        key = shellKey,
         factory = viewModelFactory {
             initializer {
                 val appCtx = context.applicationContext
-                MainViewModel(appCtx, FirestoreRepository(appCtx))
+                val repo = if (isSignedInWithGoogle && firebaseReady) {
+                    runCatching { FirestoreRepository(appCtx) }.getOrNull()
+                } else {
+                    null
+                }
+                MainViewModel(
+                    appContext = appCtx,
+                    repository = repo,
+                    localStore = LocalUserStore(appCtx)
+                )
             }
         }
     )
@@ -397,11 +370,19 @@ private fun AuthenticatedSonaroShell(
                     profile = profile,
                     currentRoute = currentRoute,
                     isAdmin = vm.isAdmin,
+                    isSignedInWithGoogle = isSignedInWithGoogle,
+                    canUseGoogleSignIn = canUseGoogleSignIn,
                     onNavigate = navigateTo,
                     onClose = { scope.launch { drawerState.close() } },
+                    onSignInClick = {
+                        scope.launch { drawerState.close() }
+                        onSignInClick()
+                    },
                     onSignOut = {
                         scope.launch { drawerState.close() }
-                        performSignOut(credentialManager, scope, onSignedOut)
+                        if (isSignedInWithGoogle) {
+                            performSignOut(CredentialManager.create(context), scope, onSignedOut)
+                        }
                     }
                 )
             }
