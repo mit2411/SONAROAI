@@ -1,0 +1,16 @@
+<resources>
+    <string name="app_name">SONARO-AI</string>
+    <string name="tagline">Stream Indian &amp; global hits effortlessly</string>
+    <string name="nav_home">Home</string>
+    <string name="nav_search">Search</string>
+    <string name="nav_library">Library</string>
+    <string name="nav_premium">Premium</string>
+    <string name="nav_analytics">Analytics</string>
+    <string name="nav_privacy">Privacy Policy</string>
+    <string name="nav_terms">Terms &amp; Conditions</string>
+    <string name="sign_in_google">Sign in with Google</string>
+    <string name="consent_label">I agree to Privacy Policy and Terms &amp; Conditions</string>
+    <string name="upi_id_value">mitpatel24112007@okhdfcbank</string>
+    <string name="i_have_paid">I have paid</string>
+    <string name="pay_with_upi">Pay with UPI App</string>
+</resources>

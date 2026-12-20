@@ -1,0 +1,132 @@
+{
+  "entities": {
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "Authenticated user profile, consent state, subscription tier, and personal playback metrics.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "description": "Firebase Auth UID matching document ID." },
+        "displayName": { "type": "string", "description": "User display name." },
+        "email": { "type": "string", "description": "User email address (private to owner and admin)." },
+        "photoUrl": { "type": "string", "description": "Optional avatar URL." },
+        "acceptedTerms": { "type": "boolean", "description": "True when user accepted Privacy Policy and Terms." },
+        "planTier": { "type": "string", "enum": ["free", "premium_pending", "premium"], "description": "Current subscription tier." },
+        "audioQuality": { "type": "string", "enum": ["standard", "high"], "description": "Preferred audio bitrate quality." },
+        "songsPlayedCount": { "type": "integer", "description": "Lifetime count of songs played by this user." },
+        "skipsUsedCount": { "type": "integer", "description": "Skips used by this user." },
+        "adImpressionsCount": { "type": "integer", "description": "Ad banners displayed to this user." },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Creation server timestamp." },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Last update server timestamp." }
+      },
+      "required": ["userId", "displayName", "acceptedTerms", "planTier", "audioQuality", "songsPlayedCount", "skipsUsedCount", "adImpressionsCount", "createdAt", "updatedAt"]
+    },
+    "SavedSong": {
+      "title": "SavedSong",
+      "description": "A song liked or bookmarked by a user.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "songId": { "type": "string" },
+        "title": { "type": "string" },
+        "artist": { "type": "string" },
+        "album": { "type": "string" },
+        "artworkUrl": { "type": "string" },
+        "streamUrl": { "type": "string" },
+        "durationSec": { "type": "integer" },
+        "source": { "type": "string", "enum": ["jiosaavn", "youtube", "catalog"] },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "songId", "title", "artist", "durationSec", "source", "createdAt", "updatedAt"]
+    },
+    "Playlist": {
+      "title": "Playlist",
+      "description": "A user-created music playlist.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "name": { "type": "string" },
+        "description": { "type": "string" },
+        "songIds": { "type": "array" },
+        "trackCount": { "type": "integer" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "name", "songIds", "trackCount", "createdAt", "updatedAt"]
+    },
+    "HistoryEntry": {
+      "title": "HistoryEntry",
+      "description": "Recently played track record.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "songId": { "type": "string" },
+        "title": { "type": "string" },
+        "artist": { "type": "string" },
+        "artworkUrl": { "type": "string" },
+        "streamUrl": { "type": "string" },
+        "durationSec": { "type": "integer" },
+        "source": { "type": "string", "enum": ["jiosaavn", "youtube", "catalog"] },
+        "playedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "songId", "title", "artist", "durationSec", "source", "playedAt"]
+    },
+    "DownloadEntry": {
+      "title": "DownloadEntry",
+      "description": "Metadata for offline downloaded audio stored in app-private filesDir.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "songId": { "type": "string" },
+        "title": { "type": "string" },
+        "artist": { "type": "string" },
+        "artworkUrl": { "type": "string" },
+        "durationSec": { "type": "integer" },
+        "source": { "type": "string", "enum": ["jiosaavn", "youtube", "catalog"] },
+        "localPath": { "type": "string" },
+        "fileSizeBytes": { "type": "integer" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "songId", "title", "artist", "durationSec", "source", "localPath", "fileSizeBytes", "createdAt"]
+    },
+    "AdEvent": {
+      "title": "AdEvent",
+      "description": "Recorded ad banner impression for analytics.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "songTitle": { "type": "string" },
+        "placement": { "type": "string", "enum": ["interstitial_banner", "home_banner", "player_banner"] },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "placement", "createdAt"]
+    },
+    "SubscriptionRequest": {
+      "title": "SubscriptionRequest",
+      "description": "UPI payment confirmation request submitted by user for admin approval.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "userEmail": { "type": "string" },
+        "userName": { "type": "string" },
+        "planName": { "type": "string", "enum": ["monthly", "yearly"] },
+        "amountInr": { "type": "integer" },
+        "upiId": { "type": "string" },
+        "status": { "type": "string", "enum": ["pending", "approved", "rejected"] },
+        "utrReference": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "planName", "amountInr", "upiId", "status", "createdAt", "updatedAt"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": { "schema": { "$ref": "UserProfile" }, "description": "User profile and playback metrics." },
+    "/users/{userId}/likedSongs/{songId}": { "schema": { "$ref": "SavedSong" }, "description": "User liked songs." },
+    "/users/{userId}/playlists/{playlistId}": { "schema": { "$ref": "Playlist" }, "description": "User playlists." },
+    "/users/{userId}/history/{historyId}": { "schema": { "$ref": "HistoryEntry" }, "description": "User playback history." },
+    "/users/{userId}/downloads/{songId}": { "schema": { "$ref": "DownloadEntry" }, "description": "User offline downloads." },
+    "/adEvents/{eventId}": { "schema": { "$ref": "AdEvent" }, "description": "Ad impression events for analytics." },
+    "/subscriptions/{subId}": { "schema": { "$ref": "SubscriptionRequest" }, "description": "UPI payment confirmations for premium plans." }
+  }
+}

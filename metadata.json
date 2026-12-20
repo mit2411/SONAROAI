@@ -1,0 +1,6 @@
+{
+  "name": "SONARO-AI",
+  "description": "Free full-song music streaming app with JioSaavn & YouTube search, live autocomplete, premium UPI plans, and cloud library sync.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
